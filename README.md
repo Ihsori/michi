@@ -18,7 +18,8 @@ A free, all-in-one Japanese learning path: hiragana → katakana → grammar, vo
 | Hiragana | 12 rows incl. dakuten & combinations, reading practice, final test |
 | Katakana | Same, plus extended sounds (ファ, ティ…) and loanwords |
 | Beginner I (N5) | Lessons 1–12: 381 words, 60 grammar points, 145 kanji, dialogues, culture notes |
-| Beginner II / Intermediate / Advanced | Outlined (coming next) |
+| Beginner II (N4) | Lessons 13–23: keigo, passive, causative, conditionals, giving & receiving, 154 more kanji |
+| Intermediate / Advanced | Outlined (coming next) |
 
 Features: SRS reviews (4h → 4 months), typing answers in romaji *or* kana (with live conversion), multiple choice, sentence building, flashcards, stroke-order animations + drawing pad, text-to-speech, furigana toggle, dark mode, mobile layout.
 
@@ -30,9 +31,9 @@ Features: SRS reviews (4h → 4 months), typing answers in romaji *or* kana (wit
 ## Adding content
 
 All content lives in `js/data/`:
-- `lessons-1.js`, `lessons-2.js` — lessons (vocab lines are `kanji|kana|meaning`; in sentences `漢字[かんじ]` adds furigana and `|` splits chunks for the sentence-builder)
-- `kanji.js` — kanji per lesson (`kanji|meaning|on|kun|word:reading:meaning;…`)
+- `lessons-1.js` … `lessons-4.js` — lessons (vocab lines are `kanji|kana|meaning`; in sentences `漢字[かんじ]` adds furigana and `|` splits chunks for the sentence-builder)
+- `kanji.js`, `kanji-2.js` — kanji per lesson (`kanji|meaning|on|kun|word:reading:meaning;…`)
 - `kana.js` — kana rows and reading-practice words
 - `path.js` — intro pages and the outline of future stages
 
-To add Lesson 13, push another object onto `JP.lessons` (and a `#13` block in `kanji.js`) — the path, reviews, library and quizzes pick it up automatically.
+To add Lesson 24, push another object onto `JP.lessons` (and a `#24` block in a kanji file) — the path, reviews, library and quizzes pick it up automatically.

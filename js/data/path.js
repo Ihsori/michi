@@ -46,7 +46,8 @@ JP.intro = [
   <li><b>Hiragana</b> (1–2 weeks) — row by row, with stroke order and writing practice.</li>
   <li><b>Katakana</b> (1–2 weeks) — same sounds, new shapes, plus loanwords.</li>
   <li><b>Beginner I · Lessons 1–12</b> (about 1 week per lesson) — vocabulary, grammar, kanji, dialogues and practice. This covers most of the JLPT N5 level.</li>
-  <li><b>Beginner II, Intermediate, Advanced</b> — outlined in the path so you always see what comes next.</li>
+  <li><b>Beginner II · Lessons 13–23</b> — potential, conditionals, giving &amp; receiving, keigo, passive and causative. This completes the JLPT N4 level.</li>
+  <li><b>Intermediate &amp; Advanced</b> — outlined in the path so you always see what comes next.</li>
 </ol>
 <h3>A daily routine (15–30 minutes)</h3>
 <div class="routine">
@@ -61,12 +62,6 @@ JP.intro = [
 ];
 
 JP.futureStages = [
-  { id: 'b2', title: 'Beginner II', sub: 'JLPT N4 · Lessons 13–23', icon: '🌿', topics: [
-    'Potential verbs (can do) · 〜し (and what\'s more)', '〜そうです (looks like) · 〜てみる (try doing)',
-    'Giving & receiving: あげる / くれる / もらう', 'Conditionals: 〜たら, 〜ば, 〜なら',
-    'Volitional form (let\'s / I\'m going to)', '〜ておく (do in advance) · 〜てしまう (end up doing)',
-    'Honorific & humble speech (敬語, keigo)', 'Passive & causative verbs', '〜ように · 〜のに · 〜ながら · 〜みたい',
-    '~170 new kanji (≈300 total) · ~1,500 words'] },
   { id: 'int', title: 'Intermediate', sub: 'JLPT N3', icon: '🌳', topics: [
     'Expressing tendency, hearsay & appearance: 〜らしい, 〜っぽい, 〜ようだ', '〜はず · 〜わけ · 〜ばかり · 〜ところ',
     'Causative-passive (being made to do)', 'More keigo for work and service situations',

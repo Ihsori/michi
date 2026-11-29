@@ -172,9 +172,14 @@
       steps: JP.intro.map(p => ({ id: 'intro:' + p.id, title: p.title, href: '#/intro/' + p.id, meta: p.time + ' read' })) },
     { id: 'hira', title: 'Hiragana', sub: 'The basic phonetic alphabet', icon: 'あ', steps: kanaSteps('hira') },
     { id: 'kata', title: 'Katakana', sub: 'Same sounds — for foreign words', icon: 'ア', steps: kanaSteps('kata') },
-    { id: 'b1', title: 'Beginner I', sub: 'JLPT N5 · Lessons 1–12', icon: '🌱',
-      steps: LESSONS.map(L => ({ id: `L${L.n}:practice`, title: `Lesson ${L.n} · ${L.title}`, jp: L.jp, href: '#/lesson/' + L.n, meta: L.theme, lesson: L.n })) }
+    { id: 'b1', title: 'Beginner I', sub: 'JLPT N5 · Lessons 1–12', icon: '🌱', steps: lessonSteps(1, 12) },
+    { id: 'b2', title: 'Beginner II', sub: 'JLPT N4 · Lessons 13–23', icon: '🌿', steps: lessonSteps(13, 23) }
   ].concat(JP.futureStages.map(s => Object.assign({}, s, { coming: true, steps: [] })));
+  function lessonSteps(from, to) {
+    return LESSONS.filter(L => L.n >= from && L.n <= to)
+      .map(L => ({ id: `L${L.n}:practice`, title: `Lesson ${L.n} · ${L.title}`, jp: L.jp, href: '#/lesson/' + L.n, meta: L.theme, lesson: L.n }));
+  }
+  const stageOfLesson = n => n >= 13 ? 'Beginner II' : 'Beginner I';
   const ALL_STEPS = PATH.flatMap(st => st.steps.map(s => Object.assign({ stage: st }, s)));
   function nextStep() {
     const s = ALL_STEPS.find(x => !Store.isDone(x.id));
@@ -574,7 +579,7 @@
     if (sec === 'next' || !sec) sec = nextSectionOf(L);
     if (!secs.includes(sec)) sec = 'overview';
     const done = s => Store.isDone(`L${L.n}:${s}`);
-    view().innerHTML = `<nav class="crumbs"><a href="#/path">Path</a> › Beginner I › Lesson ${L.n}</nav>
+    view().innerHTML = `<nav class="crumbs"><a href="#/path">Path</a> › ${stageOfLesson(L.n)} › Lesson ${L.n}</nav>
       <header class="lesson-head"><div><p class="eyebrow">Lesson ${L.n} · ${esc(L.theme)}</p><h1>${esc(L.title)} <span class="jp lesson-jp">${esc(L.jp)}</span></h1></div>
         <div class="lesson-nav">${L.n > 1 ? `<a class="btn small ghost" href="#/lesson/${L.n - 1}">← L${L.n - 1}</a>` : ''}${L.n < LESSONS.length ? `<a class="btn small ghost" href="#/lesson/${L.n + 1}">L${L.n + 1} →</a>` : ''}</div></header>
       <nav class="tabs">${secs.map(s => `<a href="#/lesson/${L.n}/${s}" class="tab ${s === sec ? 'active' : ''} ${done(s) ? 'done' : ''}">${done(s) ? '<span class="tick">✓</span>' : ''}${SECTION_LABEL[s]}</a>`).join('')}</nav>
