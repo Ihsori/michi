@@ -1,11 +1,11 @@
 /* Offline support: serve app files from cache, refresh them in the background. */
-const CACHE = 'michi-v2';
+const CACHE = 'michi-v3';
 const FILES = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data/kana.js', './js/data/kanji.js', './js/data/kanji-2.js',
   './js/data/lessons-1.js', './js/data/lessons-2.js', './js/data/lessons-3.js', './js/data/lessons-4.js', './js/data/path.js',
   './js/kana-utils.js', './js/strokes.js', './js/app.js',
-  './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
+  './icons/fox-180.png', './icons/fox-192.png', './icons/fox-512.png'
 ];
 
 self.addEventListener('install', e => {
