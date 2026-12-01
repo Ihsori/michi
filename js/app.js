@@ -11,6 +11,7 @@
   const ruby = s => esc(s).replace(/\|/g, '').replace(KRX, '<ruby>$1<rt>$2</rt></ruby>');
   const plain = s => String(s).replace(/\|/g, '').replace(KRX, '$1');
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const SPK = '<svg class="ico-spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.2v5.6h3.8l4.9 4.1V5.1L7.3 9.2z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M15.6 8.6a4.6 4.6 0 0 1 0 6.8M18.3 5.9a8.4 8.4 0 0 1 0 12.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const sample = (a, n) => shuffle(a).slice(0, Math.max(0, n));
   const uniq = a => [...new Set(a)];
   const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -71,7 +72,7 @@
     : `<span class="jp">${esc(v.r)}</span>`;
 
   /* ================= Storage ================= */
-  const DEFAULT_SETTINGS = { furigana: true, romajiChart: true, rate: 0.9, voice: '', hideEnglish: false };
+  const DEFAULT_SETTINGS = { furigana: true, romajiChart: true, rate: 0.9, voice: '', hideEnglish: false, writing: true };
   const Store = {
     key: 'michi-progress-v1', d: null,
     load() {
@@ -205,7 +206,15 @@
   });
   document.addEventListener('click', e => {
     const say = e.target.closest('[data-say]');
-    if (say) { e.preventDefault(); Speech.say(say.dataset.say); return; }
+    if (say) {
+      e.preventDefault();
+      $$('.speaking').forEach(b => b.classList.remove('speaking'));
+      say.classList.add('speaking');
+      const off = () => say.classList.remove('speaking');
+      setTimeout(off, 8000);
+      Speech.say(say.dataset.say, off);
+      return;
+    }
     const ch = e.target.closest('[data-char]');
     if (ch) { e.preventDefault(); openChar(ch.dataset.char); return; }
     const reveal = e.target.closest('.hide-en .en, .hide-meaning .meaning');
@@ -250,7 +259,8 @@
      common: label, answerHtml, say (button on prompt), sayAfter (spoken after answering) */
   function runQuiz(el, questions, opts) {
     opts = opts || {};
-    const queue = questions.slice(), total = questions.length, wrong = [];
+    const queue = questions.slice(), wrong = [];
+    let total = questions.length;
     let answered = 0, score = 0, pending = null, cur = null, revealed = false;
 
     function next() {
@@ -278,14 +288,15 @@
       const ov = $('.fb-override', fb);
       if (ov) ov.onclick = () => { pending.ok = true; commit(); };
       if (q.sayAfter) Speech.say(q.sayAfter);
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-      fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (q.type !== 'type' && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      fb.scrollIntoView({ block: 'nearest' });
     }
     function render(q) {
       let inner = '';
       if (q.type === 'mc') inner = `<div class="choices">${q.choices.map((c, i) => `<button class="choice" data-i="${i}"><kbd>${i + 1}</kbd><span>${c}</span></button>`).join('')}</div>`;
       else if (q.type === 'type') inner = `<form class="type-form" autocomplete="off"><input class="type-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(q.placeholder || 'Type your answer…')}"><button class="btn primary" type="submit">Check</button></form>${q.kana ? '<div class="kana-preview jp" aria-live="polite"></div>' : ''}`;
       else if (q.type === 'order') inner = `<div class="order-answer" data-empty="Tap the pieces in the right order"></div><div class="order-bank"></div><div class="order-actions"><button class="btn primary order-check">Check</button></div>`;
+      else if (q.type === 'draw') inner = `<div class="draw-q"></div>`;
       else if (q.type === 'flip') inner = `<button class="btn primary flip-reveal">Show answer <kbd>Space</kbd></button><div class="flip-back" hidden>${q.back}</div>
         <div class="flip-grade" hidden><button class="btn bad" data-g="0">✗ Didn't know <kbd>1</kbd></button><button class="btn good" data-g="1">✓ Knew it <kbd>2</kbd></button></div>`;
       const pct = pctOf(answered, total);
@@ -294,7 +305,7 @@
           ${opts.quitHref ? `<a class="btn small ghost" href="${opts.quitHref}">Quit</a>` : ''}</div>
         <div class="quiz-card">
           ${q.label ? `<p class="q-label">${q.label}</p>` : ''}
-          <div class="q-prompt">${q.prompt}${q.say ? ` <button class="say" data-say="${esc(q.say)}" title="Listen">🔊</button>` : ''}</div>
+          <div class="q-prompt">${q.prompt}${q.say ? ` <button class="say" data-say="${esc(q.say)}" title="Listen" aria-label="Listen">${SPK}</button>` : ''}</div>
           <div class="q-body">${inner}</div>
           <div class="q-feedback"></div>
         </div></div>`;
@@ -309,18 +320,22 @@
         });
       } else if (q.type === 'type') {
         const inp = $('.type-in', el), prev = $('.kana-preview', el);
-        let done = false;
-        if (prev) inp.addEventListener('input', () => { prev.textContent = inp.value && /[a-z]/i.test(inp.value) ? '→ ' + KN.toKana(inp.value) : ''; });
+        let done = false, frozen = '';
+        inp.addEventListener('input', () => {
+          if (done) { inp.value = frozen; return; } // answer is locked, but keep the phone keyboard open
+          if (prev) prev.textContent = inp.value && /[a-z]/i.test(inp.value) ? '→ ' + KN.toKana(inp.value) : '';
+        });
         $('.type-form', el).onsubmit = e => {
           e.preventDefault();
           if (done || pending) return;
           if (!inp.value.trim()) { inp.classList.add('shake'); setTimeout(() => inp.classList.remove('shake'), 400); return; }
-          done = true; inp.readOnly = true;
+          done = true; frozen = inp.value;
           const ok = q.check(inp.value);
           inp.classList.add(ok ? 'right' : 'wrong');
           feedback(q, ok);
         };
-        setTimeout(() => inp.focus(), 30);
+        // Focus right away (still inside the tap / Enter that got us here) so the phone keyboard stays open.
+        try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); }
       } else if (q.type === 'order') {
         const toks = q.tokens.map((t, i) => ({ t, i }));
         let bank = shuffle(toks);
@@ -342,6 +357,21 @@
           $('.order-check', el).disabled = true;
           feedback(q, ok);
         };
+      } else if (q.type === 'draw') {
+        const box = $('.draw-q', el);
+        Strokes.quiz(box, q.char, {
+          onDone: r => {
+            if (pending) return;
+            const allowed = r.strokes <= 3 ? 1 : r.strokes <= 8 ? 2 : 3;
+            const ok = !r.gaveUp && r.mistakes <= allowed;
+            q.answerHtml = q.baseAnswer + `<div class="muted small">${r.gaveUp ? 'Watch it once more, then try writing it on paper.' : r.mistakes ? `${r.mistakes} mistake${r.mistakes > 1 ? 's' : ''} (${allowed} allowed for ${r.strokes} strokes)` : `All ${r.strokes} strokes right!`}</div>`;
+            feedback(q, ok);
+          },
+          onUnavailable: () => {
+            box.innerHTML = `<p class="muted">Writing questions need an internet connection the first time each character is used.</p><button class="btn ghost" id="draw-skip">Skip this question</button>`;
+            $('#draw-skip', el).onclick = () => { total--; next(); };
+          }
+        });
       } else if (q.type === 'flip') {
         const reveal = () => {
           if (revealed) return; revealed = true;
@@ -463,7 +493,7 @@
     const p = JP.intro.find(x => x.id === id); if (!p) return go('#/path');
     const sid = 'intro:' + id;
     view().innerHTML = `<nav class="crumbs"><a href="#/path">Path</a> › Start here</nav>
-      <article class="card article"><p class="eyebrow">Start here · ${esc(p.time)} read</p><h1>${esc(p.title)}</h1>${p.html}</article>
+      <article class="card article"><p class="eyebrow">Start here · ${esc(p.time)} read</p><h1>${esc(p.title)}</h1>${p.html.replace(/🔊/g, SPK)}</article>
       <div class="footer-actions"><button class="btn primary" id="intro-done">${Store.isDone(sid) ? 'Continue →' : 'Got it — continue →'}</button></div>`;
     $('#intro-done').onclick = () => { Store.markDone(sid); const n = stepAfter(sid) || nextStep(); go(n ? (n.lesson ? `#/lesson/${n.lesson}/${nextSectionOf(lessonByN(n.lesson))}` : n.href) : '#/path'); };
   }
@@ -475,6 +505,16 @@
     return { type: 'type', label: 'Type the romaji', prompt: `<div class="big-char jp">${c[0]}</div>`, placeholder: 'romaji…',
       check: v => acceptKana(c, v), answerHtml: `<span class="jp big">${c[0]}</span> = <b>${c[1]}</b>`, sayAfter: c[0] };
   }
+  function kanaDrawQ(c, sc) {
+    return { type: 'draw', char: c[0], label: `Write it in ${scriptName(sc).toLowerCase()} — stroke order counts`, prompt: `<div class="q-romaji">${c[1]}</div>`,
+      baseAnswer: `<b>${c[1]}</b> = <span class="jp big">${c[0]}</span>`, sayAfter: c[0] };
+  }
+  function kanjiDrawQ(k) {
+    const e = k.ex.find(x => x.w.includes(k.c)) || k.ex[0];
+    return { type: 'draw', char: k.c, label: 'Write the kanji — stroke order counts', prompt: `<div class="q-meaning">${esc(k.m)}</div>${e ? `<div class="muted">as in <span class="jp">${esc(e.w.replace(k.c, '＿'))}</span> (${esc(e.r)} · ${esc(e.m)})</div>` : ''}`,
+      baseAnswer: `<span class="jp big">${k.c}</span> — ${esc(k.m)}` };
+  }
+  const drawable = chars => chars.filter(c => [...c[0]].length === 1);
   function kanaChoiceQ(c, pool) {
     const others = sample(pool.filter(x => x[0] !== c[0] && x[1] !== c[1]), 3);
     const ch = shuffle([c].concat(others));
@@ -490,7 +530,7 @@
     const prefix = sc === 'hira' ? 'h:' : 'k:';
     view().innerHTML = `<nav class="crumbs"><a href="#/path">Path</a> › ${scriptName(sc)} › ${esc(g.name)}</nav>
       <header class="page-head row"><div><p class="eyebrow">${scriptName(sc)} · ${gi + 1} of ${groups.length}</p><h1>${esc(g.name)} ${Store.isDone(sid) ? '<span class="pill ok">✓ Done</span>' : ''}</h1></div>
-        <button class="btn ghost" id="listen-all">🔊 Listen to all</button></header>
+        <button class="btn ghost" id="listen-all">${SPK} Listen to all</button></header>
       <div class="card note">${g.note}</div>
       <p class="muted small">Tap a character to see its stroke order and practice writing it. Say each one out loud!</p>
       <div class="kana-grid ${g.chars.length > 15 ? 'dense' : ''}">${g.chars.map(c => {
@@ -508,7 +548,8 @@
       const chars = g.chars;
       const qs = sample(chars, Math.min(chars.length, 20)).map(kanaTypeQ)
         .concat(sample(chars, Math.min(chars.length, 8)).map(c => kanaChoiceQ(c, chars.length >= 5 ? chars : chars.concat(prev))))
-        .concat(sample(prev, Math.min(prev.length, 4)).map(kanaTypeQ));
+        .concat(sample(prev, Math.min(prev.length, 4)).map(kanaTypeQ))
+        .concat(sample(drawable(chars), 3).map(c => kanaDrawQ(c, sc)));
       runQuiz(view(), shuffle(qs), {
         quitHref: location.hash,
         onDone: r => {
@@ -529,8 +570,8 @@
     view().innerHTML = `<nav class="crumbs"><a href="#/path">Path</a> › ${scriptName(sc)} › Reading practice</nav>
       <header class="page-head"><p class="eyebrow">${scriptName(sc)}</p><h1>Reading practice ${Store.isDone(sid) ? '<span class="pill ok">✓ Done</span>' : ''}</h1></header>
       <div class="card note">${JP.kanaRules[sc]}</div>
-      <h3>Read these words out loud</h3><p class="muted small">Try reading each word before you tap 🔊 or reveal the romaji.</p>
-      <div class="word-grid hide-meaning">${words.map(w => `<div class="word-card"><button class="say" data-say="${w[0]}">🔊</button><span class="jp wc-word">${w[0]}</span><span class="meaning wc-rom">${KN.toRomaji(w[0])} · ${esc(w[1])}</span></div>`).join('')}</div>
+      <h3>Read these words out loud</h3><p class="muted small">Try reading each word before you tap the speaker or reveal the romaji.</p>
+      <div class="word-grid hide-meaning">${words.map(w => `<div class="word-card"><button class="say" data-say="${w[0]}" aria-label="Listen">${SPK}</button><span class="jp wc-word">${w[0]}</span><span class="meaning wc-rom">${KN.toRomaji(w[0])} · ${esc(w[1])}</span></div>`).join('')}</div>
       <div class="card cta-row"><div><h3>Reading quiz</h3><p class="muted">Type how each word is read — in romaji. Score 80% to pass.</p></div><button class="btn primary" id="start-quiz">Start quiz →</button></div>`;
     $('#start-quiz').onclick = () => {
       const qs = sample(words, 12).map(w => ({ type: 'type', label: 'How do you read this word? (romaji)', prompt: `<div class="big-word jp">${w[0]}</div>`, placeholder: 'romaji…',
@@ -547,7 +588,7 @@
         <button class="btn primary" id="start-quiz">Start test →</button></div>
       <h3>Full chart</h3>${kanaChartHtml(sc)}`;
     $('#start-quiz').onclick = () => {
-      const qs = sample(all, 24).map(kanaTypeQ).concat(sample(all, 6).map(c => kanaChoiceQ(c, all)));
+      const qs = sample(all, 24).map(kanaTypeQ).concat(sample(all, 6).map(c => kanaChoiceQ(c, all))).concat(sample(drawable(all), 3).map(c => kanaDrawQ(c, sc)));
       runQuiz(view(), shuffle(qs), { quitHref: location.hash, onDone: r => {
         const pass = pctOf(r.score, r.total) >= 85;
         if (pass) SRS.addMany(all.map(c => (sc === 'hira' ? 'h:' : 'k:') + c[0]));
@@ -610,7 +651,7 @@
     el.innerHTML = `<div class="toolbar"><button class="btn ghost" id="fc">🃏 Flashcards</button><label class="switch"><input type="checkbox" id="hide-m"> Hide meanings (self-test)</label></div>
       <div class="vocab-list" id="vl">${L.vocab.map(v => {
         const st = SRS.get(v.id);
-        return `<div class="vocab-row"><button class="say" data-say="${esc(speakOf(v))}">🔊</button><span class="v-word">${vocabHtml(v)}</span><span class="meaning v-mean">${esc(v.m)}</span>${st ? `<span class="stage-dot ${SRS.stageClass(st.s)}" title="${SRS.stageName(st.s)}"></span>` : ''}</div>`;
+        return `<div class="vocab-row"><button class="say" data-say="${esc(speakOf(v))}" aria-label="Listen">${SPK}</button><span class="v-word">${vocabHtml(v)}</span><span class="meaning v-mean">${esc(v.m)}</span>${st ? `<span class="stage-dot ${SRS.stageClass(st.s)}" title="${SRS.stageName(st.s)}"></span>` : ''}</div>`;
       }).join('')}</div>
       <p class="muted small">💡 Words show kanji with their reading above. You don't need to learn every kanji yet — they come step by step in the Kanji section.</p>
       ${f.html}`;
@@ -623,7 +664,7 @@
     el.innerHTML = `<div class="toolbar"><label class="switch"><input type="checkbox" id="hide-en" ${S().hideEnglish ? 'checked' : ''}> Hide English (tap to reveal)</label></div>
       <div id="gram" class="${S().hideEnglish ? 'hide-en' : ''}">${L.grammar.map((g, i) => `<section class="card grammar"><h3><span class="g-num">${i + 1}</span>${ruby(g.t)}</h3>
         <div class="g-exp">${rubyHtml(g.e)}</div>
-        <ul class="examples">${g.x.map(x => `<li><button class="say" data-say="${esc(plain(x[0]))}">🔊</button><div><p class="jp ex-jp">${ruby(x[0])}</p><p class="en">${esc(x[1])}</p></div></li>`).join('')}</ul></section>`).join('')}</div>
+        <ul class="examples">${g.x.map(x => `<li><button class="say" data-say="${esc(plain(x[0]))}" aria-label="Listen">${SPK}</button><div><p class="jp ex-jp">${ruby(x[0])}</p><p class="en">${esc(x[1])}</p></div></li>`).join('')}</ul></section>`).join('')}</div>
       ${f.html}`;
     $('#hide-en').onchange = e => { S().hideEnglish = e.target.checked; Store.save(); $('#gram').classList.toggle('hide-en', e.target.checked); };
     f.bind();
@@ -646,7 +687,7 @@
   function secDialogue(L, el) {
     const f = sectionFooter(L, 'dialogue', 'I\'ve read the dialogue');
     el.innerHTML = `<div class="toolbar"><button class="btn ghost" id="play">▶ Play dialogue</button><label class="switch"><input type="checkbox" id="hide-en" ${S().hideEnglish ? 'checked' : ''}> Hide English</label></div>
-      <div class="card dialogue ${S().hideEnglish ? 'hide-en' : ''}" id="dlg"><h3>${esc(L.dialogue.title)}</h3>${L.dialogue.lines.map(l => `<div class="line"><span class="speaker">${esc(l[0])}</span><div><p class="jp">${ruby(l[1])} <button class="say small" data-say="${esc(plain(l[1]))}">🔊</button></p><p class="en">${esc(l[2])}</p></div></div>`).join('')}</div>
+      <div class="card dialogue ${S().hideEnglish ? 'hide-en' : ''}" id="dlg"><h3>${esc(L.dialogue.title)}</h3>${L.dialogue.lines.map(l => `<div class="line"><span class="speaker">${esc(l[0])}</span><div><p class="jp">${ruby(l[1])} <button class="say small" data-say="${esc(plain(l[1]))}" aria-label="Listen">${SPK}</button></p><p class="en">${esc(l[2])}</p></div></div>`).join('')}</div>
       <div class="card tip-card"><b>Shadowing:</b> play a line, pause, and repeat it out loud copying the rhythm. Then try reading the whole dialogue with the English hidden.</div>
       ${f.html}`;
     $('#play').onclick = () => { const lines = $$('.line', el); Speech.sequence(L.dialogue.lines.map(l => plain(l[1])), i => lines.forEach((x, k) => x.classList.toggle('playing', k === i))); };
@@ -670,6 +711,7 @@
       const ch = shuffle(uniq([e.r].concat(sample(uniq(ex.map(x => x.r)).filter(r => r !== e.r), 3))));
       qs.push({ type: 'mc', label: 'How is this word read?', prompt: `<div class="big-word jp">${esc(e.w)}</div><div class="muted">${esc(e.m)}</div>`, choices: ch.map(c => `<span class="jp">${esc(c)}</span>`), answer: ch.indexOf(e.r), answerHtml: `<span class="jp">${esc(e.w)}</span> = <span class="jp">${esc(e.r)}</span>`, sayAfter: e.r });
     });
+    sample(L.kanji, 2).forEach(k => qs.push(kanjiDrawQ(k)));
     const sents = L.grammar.flatMap(g => g.x).filter(x => x[0].split('|').length >= 3);
     sample(sents, 5).forEach(s => qs.push({ type: 'order', label: 'Build the Japanese sentence', prompt: `<div class="q-meaning">${esc(s[1])}</div>`, tokens: s[0].split('|'), answerHtml: `<span class="jp">${ruby(s[0])}</span><br><span class="muted">${esc(s[1])}</span>`, sayAfter: plain(s[0]) }));
     return shuffle(qs);
@@ -697,14 +739,16 @@
   function kanjiInfoHtml(k, compact) {
     return `<div class="kinfo"><div class="kinfo-mean">${esc(k.m)}</div>
       <div class="kinfo-read">${k.on ? `<span><small>on</small> <span class="jp">${esc(k.on)}</span></span>` : ''}${k.kun ? `<span><small>kun</small> <span class="jp">${esc(k.kun)}</span></span>` : ''}</div>
-      <ul class="kinfo-ex">${k.ex.map(e => `<li>${compact ? '' : `<button class="say small" data-say="${esc(e.r)}">🔊</button>`}<ruby class="jp">${esc(e.w)}<rt>${esc(e.r)}</rt></ruby> <span class="muted">${esc(e.m)}</span></li>`).join('')}</ul></div>`;
+      <ul class="kinfo-ex">${k.ex.map(e => `<li>${compact ? '' : `<button class="say small" data-say="${esc(e.r)}" aria-label="Listen">${SPK}</button>`}<ruby class="jp">${esc(e.w)}<rt>${esc(e.r)}</rt></ruby> <span class="muted">${esc(e.m)}</span></li>`).join('')}</ul></div>`;
   }
   function reviewQ(id) {
     const it = ITEMS[id];
     if (it.type === 'kana') {
       const c = [it.c].concat(it.accept);
+      if (S().writing !== false && [...it.c].length === 1 && Math.random() < 0.2) return Object.assign(kanaDrawQ(c, it.script), { id });
       return Object.assign(kanaTypeQ(c), { id, label: `${scriptName(it.script)} → romaji` });
     }
+    if (it.type === 'kanji' && S().writing !== false && Math.random() < 0.3) return Object.assign(kanjiDrawQ(it), { id });
     if (it.type === 'vocab') {
       if (Math.random() < 0.5 && !/^〜/.test(it.r)) return { id, type: 'type', kana: true, label: 'Type it in Japanese (romaji or kana)', prompt: `<div class="q-meaning">${esc(it.m)}</div>`,
         check: v => KN.matches(v, it.r), answerHtml: `${vocabHtml(it)} — ${esc(it.m)}`, sayAfter: speakOf(it) };
@@ -776,7 +820,7 @@
         const q = $('#q').value.trim().toLowerCase(), ls = $('#ls').value;
         const qk = q ? KN.toHira(KN.toKana(q)) : '';
         const res = all.filter(v => (!ls || v.lesson === +ls) && (!q || v.m.toLowerCase().includes(q) || v.k.includes(q) || KN.toHira(v.r).includes(qk) || KN.toRomaji(v.r).includes(q)));
-        $('#vres').innerHTML = res.slice(0, 300).map(v => { const st = SRS.get(v.id); return `<div class="vocab-row"><button class="say" data-say="${esc(speakOf(v))}">🔊</button><span class="v-word">${vocabHtml(v)}</span><span class="v-mean">${esc(v.m)}</span><a class="v-les muted small" href="#/lesson/${v.lesson}/vocab">L${v.lesson}</a>${st ? `<span class="stage-dot ${SRS.stageClass(st.s)}" title="${SRS.stageName(st.s)}"></span>` : ''}</div>`; }).join('') || '<p class="muted">No matches.</p>';
+        $('#vres').innerHTML = res.slice(0, 300).map(v => { const st = SRS.get(v.id); return `<div class="vocab-row"><button class="say" data-say="${esc(speakOf(v))}" aria-label="Listen">${SPK}</button><span class="v-word">${vocabHtml(v)}</span><span class="v-mean">${esc(v.m)}</span><a class="v-les muted small" href="#/lesson/${v.lesson}/vocab">L${v.lesson}</a>${st ? `<span class="stage-dot ${SRS.stageClass(st.s)}" title="${SRS.stageName(st.s)}"></span>` : ''}</div>`; }).join('') || '<p class="muted">No matches.</p>';
       };
       $('#q').oninput = draw; $('#ls').onchange = draw; draw();
     } else if (tab === 'kanji') {
@@ -806,11 +850,12 @@
       <div class="card settings">
         <h3>Display</h3>
         <label class="switch"><input type="checkbox" id="s-furi" ${s.furigana ? 'checked' : ''}> Show furigana (reading above kanji)</label>
+        <label class="switch"><input type="checkbox" id="s-write" ${s.writing !== false ? 'checked' : ''}> Writing questions in reviews (draw kana &amp; kanji)</label>
         <label class="switch"><input type="checkbox" id="s-rom" ${s.romajiChart ? 'checked' : ''}> Show romaji in kana charts</label>
         <h3>Audio</h3>
         <div id="voice-box"></div>
         <label class="range">Speed <input type="range" id="s-rate" min="0.5" max="1.3" step="0.1" value="${s.rate}"> <span id="rate-v">${s.rate}×</span></label>
-        <button class="btn ghost" data-say="はじめまして。よろしくおねがいします。">🔊 Test voice</button>
+        <button class="btn ghost" data-say="はじめまして。よろしくおねがいします。">${SPK} Test voice</button>
       </div>
       <div class="card settings">
         <h3>Your progress</h3>
@@ -824,6 +869,7 @@
       </div>`;
     renderVoiceSelect();
     $('#s-furi').onchange = e => { s.furigana = e.target.checked; Store.save(); applySettings(); };
+    $('#s-write').onchange = e => { s.writing = e.target.checked; Store.save(); };
     $('#s-rom').onchange = e => { s.romajiChart = e.target.checked; Store.save(); };
     $('#s-rate').oninput = e => { s.rate = +e.target.value; $('#rate-v').textContent = s.rate + '×'; Store.save(); };
     $('#exp').onclick = async () => {
@@ -869,7 +915,7 @@
     const chars = [...str];
     const head = k
       ? `<div class="cm-head"><span class="cm-char jp">${k.c}</span><div>${kanjiInfoHtml(k)}<p class="muted small">Lesson ${k.lesson}${SRS.get(k.id) ? ' · ' + SRS.stageName(SRS.get(k.id).s) : ''}</p></div></div>`
-      : `<div class="cm-head"><span class="cm-char jp">${esc(str)}</span><div><div class="cm-rom">${kana ? esc(kana.romaji) : ''}</div><button class="btn ghost" data-say="${esc(str)}">🔊 Listen</button>
+      : `<div class="cm-head"><span class="cm-char jp">${esc(str)}</span><div><div class="cm-rom">${kana ? esc(kana.romaji) : ''}</div><button class="btn ghost" data-say="${esc(str)}">${SPK} Listen</button>
          ${kana && SRS.get(kana.id) ? `<p class="muted small">${SRS.stageName(SRS.get(kana.id).s)}</p>` : ''}</div></div>`;
     const body = openModal(`${head}
       <div class="cm-cols"><div><h4>Stroke order</h4><div class="cm-viewers">${chars.map((c, i) => `<div class="cm-viewer" id="cv${i}"></div>`).join('')}</div></div>
@@ -886,7 +932,7 @@
     let order = cards.slice(), i = 0, flipped = false;
     const body = openModal(`<h3 class="fc-title">${esc(title)}</h3><div class="fc" tabindex="0"></div>
       <div class="fc-nav"><button class="btn ghost" data-f="prev">←</button><span class="fc-count muted"></span><button class="btn ghost" data-f="next">→</button></div>
-      <div class="fc-nav"><button class="btn small ghost" data-f="shuffle">🔀 Shuffle</button><button class="btn small ghost" data-f="say">🔊 Listen</button></div>
+      <div class="fc-nav"><button class="btn small ghost" data-f="shuffle">🔀 Shuffle</button><button class="btn small ghost" data-f="say">${SPK} Listen</button></div>
       <p class="muted small center">Tap the card or press Space to flip · ← → to move</p>`);
     const card = $('.fc', body);
     const draw = () => { card.innerHTML = flipped ? order[i].back : order[i].front; card.classList.toggle('flipped', flipped); $('.fc-count', body).textContent = `${i + 1} / ${order.length}`; };
@@ -907,6 +953,7 @@
     draw();
   }
 
+  window.__michi = { runQuiz }; // used by the test pages
   /* ================= Boot ================= */
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.closest('.modal-x')) closeModal(); });
   window.addEventListener('hashchange', route);

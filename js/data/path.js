@@ -30,8 +30,8 @@ JP.intro = [
 <p>Japanese rhythm is counted in <b>morae</b> (beats), not syllables. Each kana is one beat, and each beat takes the same time — like a metronome. <span class="jp">にほん</span> (Japan) is ni-ho-n: three beats. <span class="jp">とうきょう</span> (Tokyo) is to-u-kyo-u: four beats, not two!</p>
 <h3>Length matters</h3>
 <ul>
-  <li><b>Long vowels</b> are held twice as long: <span class="jp">おばさん</span> (aunt) vs <span class="jp">おばあさん</span> (grandmother). <button class="say-inline" data-say="おばさん">🔊</button> <button class="say-inline" data-say="おばあさん">🔊</button></li>
-  <li><b>Double consonants</b> (small っ) add a tiny pause: <span class="jp">きて</span> (come) vs <span class="jp">きって</span> (stamp). <button class="say-inline" data-say="きて">🔊</button> <button class="say-inline" data-say="きって">🔊</button></li>
+  <li><b>Long vowels</b> are held twice as long: <span class="jp">おばさん</span> (aunt) vs <span class="jp">おばあさん</span> (grandmother). <button class="say small" data-say="おばさん" aria-label="Listen">🔊</button> <button class="say small" data-say="おばあさん" aria-label="Listen">🔊</button></li>
+  <li><b>Double consonants</b> (small っ) add a tiny pause: <span class="jp">きて</span> (come) vs <span class="jp">きって</span> (stamp). <button class="say small" data-say="きて" aria-label="Listen">🔊</button> <button class="say small" data-say="きって" aria-label="Listen">🔊</button></li>
 </ul>
 <h3>A few tricky sounds</h3>
 <ul>
@@ -39,7 +39,7 @@ JP.intro = [
   <li><b>u and i often go quiet</b> between voiceless consonants or at the end: <span class="jp">です</span> sounds like "des", <span class="jp">します</span> like "shimas".</li>
   <li><b>Pitch accent:</b> Japanese uses high and low pitch rather than stress. <span class="jp">はし</span> can be "chopsticks" or "bridge" depending on pitch. Don't worry about it at the start — listen and imitate.</li>
 </ul>
-<p class="tip">💡 The 🔊 buttons use your device's built-in Japanese voice. If you hear nothing or an English voice, see <a href="#/settings">Settings</a> for how to install a Japanese voice.</p>` },
+<p class="tip">💡 The speaker buttons use your device's built-in Japanese voice. If you hear nothing or an English voice, see <a href="#/settings">Settings</a> for how to install a Japanese voice.</p>` },
   { id: 'method', title: 'How to study with Michi', time: '3 min', html: `
 <h3>The path</h3>
 <ol class="path-list">

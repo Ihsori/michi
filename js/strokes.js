@@ -151,5 +151,146 @@ window.Strokes = (function () {
     upd();
   }
 
-  return { load, viewer, pad };
+  /* ---------- Writing quiz: draw each stroke in the right order and direction ---------- */
+  const N = 32;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const plen = pts => pts.reduce((s, p, i) => i ? s + dist(p, pts[i - 1]) : 0, 0);
+  const centroid = pts => { const c = [0, 0]; pts.forEach(p => { c[0] += p[0]; c[1] += p[1]; }); return [c[0] / pts.length, c[1] / pts.length]; };
+  function resample(pts, n) {
+    const total = plen(pts);
+    if (pts.length < 2 || !total) return Array.from({ length: n }, () => pts[0].slice());
+    const out = [pts[0].slice()], step = total / (n - 1);
+    let acc = 0, prev = pts[0];
+    for (let i = 1; i < pts.length && out.length < n; i++) {
+      let cur = pts[i], d = dist(prev, cur);
+      while (acc + d >= step && out.length < n) {
+        const t = (step - acc) / d, q = [prev[0] + t * (cur[0] - prev[0]), prev[1] + t * (cur[1] - prev[1])];
+        out.push(q); prev = q; d = dist(prev, cur); acc = 0;
+      }
+      acc += d; prev = cur;
+    }
+    while (out.length < n) out.push(pts[pts.length - 1].slice());
+    return out;
+  }
+  const mean = (a, b) => a.reduce((s, p, i) => s + dist(p, b[i]), 0) / a.length;
+  function shapeDist(a, b) { // compare shapes with both centred
+    const ca = centroid(a), cb = centroid(b);
+    return a.reduce((s, p, i) => s + Math.hypot(p[0] - ca[0] - (b[i][0] - cb[0]), p[1] - ca[1] - (b[i][1] - cb[1])), 0) / a.length;
+  }
+  /** How well a drawn stroke (in 0–109 units) matches an expected one. */
+  function judge(user, exp) {
+    const u = resample(user, N), ur = u.slice().reverse();
+    const short = exp.len < 18;
+    if (short) { // dots and ticks: position and rough direction are enough
+      const cd = dist(centroid(u), centroid(exp.pts));
+      const fwd = dist(u[0], exp.pts[0]) + dist(u[N - 1], exp.pts[N - 1]), rev = dist(ur[0], exp.pts[0]) + dist(ur[N - 1], exp.pts[N - 1]);
+      // only call a dot "backwards" when it clearly is — tiny wobbles shouldn't count
+      const backwards = exp.len >= 9 && dist(user[0], user[user.length - 1]) >= 8 && fwd > rev + 12;
+      const xs = user.map(p => p[0]), ys = user.map(p => p[1]), span = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      return { ok: cd < 20 && span < 45 && !backwards, reversed: cd < 20 && backwards, score: cd };
+    }
+    const fwd = mean(u, exp.pts), rev = mean(ur, exp.pts);
+    const fs = shapeDist(u, exp.pts), rs = shapeDist(ur, exp.pts);
+    const cd = dist(centroid(u), centroid(exp.pts));
+    const ok = fwd < 17 || (fs < 11 && cd < 24);
+    const revOk = rev < 17 || (rs < 11 && cd < 24);
+    return { ok: ok && fwd <= rev, reversed: revOk && rev < fwd, score: fwd };
+  }
+
+  // draw a path in over `ms` (timer-driven: CSS transitions are unreliable on some devices)
+  function grow(e, L, ms) {
+    const t0 = performance.now();
+    const tick = () => { const k = Math.min(1, (performance.now() - t0) / ms); e.style.strokeDashoffset = L * (1 - k); if (k < 1) setTimeout(tick, 16); else e.style.strokeDasharray = 'none'; };
+    tick();
+  }
+  /** Quiz pad. opts.onDone({mistakes, strokes, gaveUp}), opts.onUnavailable() */
+  function quiz(el, ch, opts) {
+    el.innerHTML = `<div class="wq"><div class="wq-pad"><svg viewBox="0 0 109 109" class="wq-svg">${GRID}<g class="wq-ref"></g><g class="wq-hint"></g><g class="wq-done"></g><g class="wq-live"></g></svg></div>
+      <div class="wq-msg muted">Loading strokes…</div>
+      <div class="wq-tools"><button class="btn small ghost" data-w="hint">💡 Hint</button><button class="btn small ghost" data-w="show">Show me</button></div></div>`;
+    const svg = el.querySelector('svg'), msg = el.querySelector('.wq-msg');
+    const gRef = svg.querySelector('.wq-ref'), gHint = svg.querySelector('.wq-hint'), gDone = svg.querySelector('.wq-done'), gLive = svg.querySelector('.wq-live');
+    const mk = (tag, attrs, parent) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+    let paths = null, exp = [], k = 0, mistakes = 0, miss = 0, hinted = false, finished = false, cur = null, line = null;
+    const say = (t, cls) => { msg.textContent = t; msg.className = 'wq-msg ' + (cls || 'muted'); };
+    const progress = () => say(`Stroke ${k + 1} of ${exp.length}`);
+
+    load(ch).then(p => {
+      if (!el.isConnected) return;
+      if (!p) { opts.onUnavailable && opts.onUnavailable(); return; }
+      paths = p;
+      exp = p.map(d => {
+        const e = mk('path', { d }, gRef), L = e.getTotalLength();
+        const pts = []; for (let i = 0; i < N; i++) { const q = e.getPointAtLength(L * i / (N - 1)); pts.push([q.x, q.y]); }
+        return { pts, len: L, d };
+      });
+      progress();
+    });
+
+    function showHint() {
+      if (!paths || finished) return;
+      gHint.innerHTML = '';
+      const e = exp[k];
+      mk('path', { d: e.d, class: 'wq-hint-path' }, gHint);
+      mk('circle', { cx: e.pts[0][0], cy: e.pts[0][1], r: 3.2, class: 'wq-start' }, gHint);
+      if (!hinted) { hinted = true; mistakes++; }
+      say(`Stroke ${k + 1}: start at the dot and follow the line.`, 'hint');
+    }
+    function accept() {
+      gHint.innerHTML = '';
+      const e = mk('path', { d: exp[k].d, class: 'wq-ok' }, gDone);
+      const L = exp[k].len; e.style.strokeDasharray = L; e.style.strokeDashoffset = L;
+      grow(e, L, 160);
+      k++; miss = 0; hinted = false;
+      if (k >= exp.length) finish(false); else progress();
+    }
+    function finish(gaveUp) {
+      finished = true;
+      el.querySelector('.wq-tools').hidden = true;
+      if (!gaveUp) say(mistakes ? `Done — ${mistakes} mistake${mistakes > 1 ? 's' : ''}.` : 'Perfect!', mistakes ? 'muted' : 'good');
+      opts.onDone && opts.onDone({ mistakes, strokes: exp.length, gaveUp });
+    }
+    function evaluate(pts) {
+      const r = judge(pts, exp[k]);
+      if (r.ok) { line.remove(); accept(); return; }
+      line.classList.add('bad');
+      const l = line; setTimeout(() => l.remove(), 450);
+      mistakes++; miss++;
+      let later = -1;
+      for (let j = k + 1; j < exp.length; j++) if (judge(pts, exp[j]).ok) { later = j; break; }
+      if (later >= 0) say(`That's stroke ${later + 1} — wrong order. Draw stroke ${k + 1} first.`, 'bad');
+      else if (r.reversed) say('Right stroke, wrong direction. Try again.', 'bad');
+      else say(`Not quite — try stroke ${k + 1} again.`, 'bad');
+      if (miss >= 2) { const m = msg.textContent; showHint(); say(m + ' Follow the hint from the dot.', 'bad'); }
+    }
+    const pos = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 109, (e.clientY - r.top) / r.height * 109]; };
+    svg.addEventListener('pointerdown', e => {
+      if (!paths || finished) return;
+      e.preventDefault(); try { svg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      cur = [pos(e)]; line = mk('polyline', { class: 'wq-line', points: cur[0].join(',') }, gLive);
+    });
+    svg.addEventListener('pointermove', e => {
+      if (!cur) return;
+      const p = pos(e); if (dist(p, cur[cur.length - 1]) < 0.8) return;
+      cur.push(p); line.setAttribute('points', cur.map(q => q.join(',')).join(' '));
+    });
+    const end = () => { if (!cur) return; const pts = cur; cur = null; evaluate(pts); };
+    svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+    el.querySelector('[data-w="hint"]').onclick = showHint;
+    el.querySelector('[data-w="show"]').onclick = () => {
+      if (!paths || finished) return;
+      finished = true; gHint.innerHTML = '';
+      const step = () => {
+        if (!el.isConnected) return;
+        if (k >= exp.length) { finished = false; finish(true); say('Here is how it is written.', 'muted'); return; }
+        const e = mk('path', { d: exp[k].d, class: 'wq-ok shown' }, gDone), L = exp[k].len;
+        e.style.strokeDasharray = L; e.style.strokeDashoffset = L;
+        grow(e, L, Math.max(250, L / 120 * 1000));
+        k++; setTimeout(step, Math.max(250, L / 120 * 1000) + 120);
+      };
+      step();
+    };
+  }
+
+  return { load, viewer, pad, quiz, _judge: judge, _resample: resample };
 })();
