@@ -205,7 +205,7 @@ window.Strokes = (function () {
   }
   /** Quiz pad. opts.onDone({mistakes, strokes, gaveUp}), opts.onUnavailable() */
   function quiz(el, ch, opts) {
-    el.innerHTML = `<div class="wq"><div class="wq-pad"><svg viewBox="0 0 109 109" class="wq-svg">${GRID}<g class="wq-ref"></g><g class="wq-hint"></g><g class="wq-done"></g><g class="wq-live"></g></svg></div>
+    el.innerHTML = `<div class="wq"><div class="wq-pad"><svg viewBox="0 0 109 109" class="wq-svg">${GRID}<g class="wq-ref"></g><g class="wq-trace"></g><g class="wq-hint"></g><g class="wq-done"></g><g class="wq-live"></g></svg></div>
       <div class="wq-msg muted">Loading strokes…</div>
       <div class="wq-tools"><button class="btn small ghost" data-w="hint">💡 Hint</button><button class="btn small ghost" data-w="show">Show me</button></div></div>`;
     const svg = el.querySelector('svg'), msg = el.querySelector('.wq-msg');
@@ -220,6 +220,7 @@ window.Strokes = (function () {
       if (!p) { opts.onUnavailable && opts.onUnavailable(); return; }
       paths = p;
       exp = p.map(d => {
+        if (opts.trace) mk('path', { d }, svg.querySelector('.wq-trace'));
         const e = mk('path', { d }, gRef), L = e.getTotalLength();
         const pts = []; for (let i = 0; i < N; i++) { const q = e.getPointAtLength(L * i / (N - 1)); pts.push([q.x, q.y]); }
         return { pts, len: L, d };

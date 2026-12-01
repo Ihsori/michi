@@ -21,7 +21,7 @@ A free, all-in-one Japanese learning path: hiragana → katakana → grammar, vo
 | Beginner II (N4) | Lessons 13–23: keigo, passive, causative, conditionals, giving & receiving, 154 more kanji |
 | Intermediate / Advanced | Outlined (coming next) |
 
-Features: SRS reviews (4h → 4 months), typing answers in romaji *or* kana (with live conversion), multiple choice, sentence building, writing questions (draw each stroke — order and direction are checked), flashcards, stroke-order animations + drawing pad, text-to-speech, furigana toggle, dark mode, mobile layout.
+Features: SRS reviews (4h → 4 months), typing answers in romaji *or* kana (with live conversion), multiple choice, sentence building, writing questions (draw each stroke — order and direction are checked) plus a Writing practice page for kana and kanji drills (with an optional tracing mode), flashcards, stroke-order animations + drawing pad, text-to-speech, furigana toggle, dark mode, mobile layout.
 
 ## Notes
 

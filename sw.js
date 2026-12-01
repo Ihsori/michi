@@ -1,5 +1,5 @@
 /* Offline support: serve app files from cache, refresh them in the background. */
-const CACHE = 'michi-v5';
+const CACHE = 'michi-v6';
 const FILES = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data/kana.js', './js/data/kanji.js', './js/data/kanji-2.js',

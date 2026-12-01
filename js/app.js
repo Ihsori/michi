@@ -230,7 +230,7 @@
   const routes = [
     [/^#?\/?$/, viewToday], [/^#\/path$/, viewPath], [/^#\/intro\/(\w+)$/, viewIntro],
     [/^#\/kana\/(hira|kata)\/(\w+)$/, viewKana], [/^#\/lesson\/(\d+)(?:\/(\w+))?$/, viewLesson],
-    [/^#\/review$/, viewReview], [/^#\/practice$/, viewPractice],
+    [/^#\/review$/, viewReview], [/^#\/practice$/, viewPractice], [/^#\/write(?:\/(hira|kata|kanji)(?:\/(\w+))?)?$/, viewWrite],
     [/^#\/library(?:\/(\w+))?$/, viewLibrary], [/^#\/settings$/, viewSettings]
   ];
   function route() {
@@ -360,6 +360,7 @@
       } else if (q.type === 'draw') {
         const box = $('.draw-q', el);
         Strokes.quiz(box, q.char, {
+          trace: q.trace,
           onDone: r => {
             if (pending) return;
             const allowed = r.strokes <= 3 ? 1 : r.strokes <= 8 ? 2 : 3;
@@ -458,7 +459,7 @@
           <div class="week">${week.map(w => `<div class="wk ${dayKey(w.d) === dayKey(new Date()) ? 'today' : ''}"><div class="wk-bar"><span style="height:${Math.round(w.n / wmax * 100)}%"></span></div><small>${w.d.toLocaleDateString('en', { weekday: 'short' })[0]}</small></div>`).join('')}</div>
           <div class="routine-mini">
             <p><b>Daily routine</b> (15–30 min)</p>
-            <ol><li>Clear your reviews</li><li>Do one new step on the path</li><li>Write and say things out loud</li></ol>
+            <ol><li>Clear your reviews</li><li>Do one new step on the path</li><li><a href="#/write">Write</a> and say things out loud</li></ol>
           </div>
         </div>
       </div>`;
@@ -530,7 +531,7 @@
     const prefix = sc === 'hira' ? 'h:' : 'k:';
     view().innerHTML = `<nav class="crumbs"><a href="#/path">Path</a> › ${scriptName(sc)} › ${esc(g.name)}</nav>
       <header class="page-head row"><div><p class="eyebrow">${scriptName(sc)} · ${gi + 1} of ${groups.length}</p><h1>${esc(g.name)} ${Store.isDone(sid) ? '<span class="pill ok">✓ Done</span>' : ''}</h1></div>
-        <button class="btn ghost" id="listen-all">${SPK} Listen to all</button></header>
+        <div class="head-actions"><a class="btn ghost" href="#/write/${sc}/${gid}">✍️ Writing drill</a><button class="btn ghost" id="listen-all">${SPK} Listen to all</button></div></header>
       <div class="card note">${g.note}</div>
       <p class="muted small">Tap a character to see its stroke order and practice writing it. Say each one out loud!</p>
       <div class="kana-grid ${g.chars.length > 15 ? 'dense' : ''}">${g.chars.map(c => {
@@ -673,7 +674,7 @@
   const rubyHtml = html => html.replace(KRX, '<ruby>$1<rt>$2</rt></ruby>');
   function secKanji(L, el) {
     const f = sectionFooter(L, 'kanji', 'I\'ve studied these kanji', () => { const n = SRS.addMany(L.kanji.map(k => k.id)); if (n) toast(`${n} kanji added to your reviews`); });
-    el.innerHTML = `<div class="toolbar"><button class="btn ghost" id="fc">🃏 Flashcards</button><span class="muted small">Tap a kanji for stroke order, writing practice and example words.</span></div>
+    el.innerHTML = `<div class="toolbar"><button class="btn ghost" id="fc">🃏 Flashcards</button><a class="btn ghost" href="#/write/kanji/${L.n}">✍️ Writing drill</a><span class="muted small">Tap a kanji for stroke order, writing practice and example words.</span></div>
       <div class="kanji-grid">${L.kanji.map(k => {
         const st = SRS.get(k.id);
         return `<button class="kanji-card ${st ? SRS.stageClass(st.s) : ''}" data-char="${k.c}"><span class="jp kj-char">${k.c}</span><span class="kj-mean">${esc(k.m)}</span>
@@ -783,6 +784,67 @@
     };
     $('#start').onclick = () => start(ids.length);
     if ($('#start-30')) $('#start-30').onclick = () => start(30);
+  }
+  /* ================= Views: Writing practice ================= */
+  function writeSets(sc) {
+    if (sc === 'kanji') return Object.keys(KANJI_BY_LESSON).map(n => ({ id: n, name: `Lesson ${n}`, sample: KANJI_BY_LESSON[n].slice(0, 4).map(k => k.c).join(''),
+      items: KANJI_BY_LESSON[n], learned: Store.isDone(`L${n}:practice`) || KANJI_BY_LESSON[n].some(k => SRS.get(k.id)) }));
+    return JP.kana[sc].map(g => ({ id: g.id, name: g.name, items: drawable(g.chars) })).filter(g => g.items.length)
+      .map(g => Object.assign(g, { sample: g.items.slice(0, 5).map(c => c[0]).join(''), learned: Store.isDone(sc + ':' + g.id) || g.items.some(c => SRS.get((sc === 'hira' ? 'h:' : 'k:') + c[0])) }));
+  }
+  function viewWrite(scArg, setArg) {
+    const s = S();
+    const W = s.write || (s.write = { sc: 'hira', sel: {}, count: 20, trace: false });
+    if (scArg) W.sc = scArg;
+    const sc = W.sc, sets = writeSets(sc);
+    if (setArg && sets.some(x => x.id === setArg)) W.sel[sc] = [setArg];
+    if (!W.sel[sc] || !W.sel[sc].some(id => sets.some(x => x.id === id))) {
+      const learned = sets.filter(x => x.learned).map(x => x.id);
+      W.sel[sc] = learned.length ? learned : [sets[0].id];
+    }
+    Store.save();
+    const sel = new Set(W.sel[sc]);
+    const pool = () => sets.filter(x => sel.has(x.id)).flatMap(x => x.items);
+    const tabs = [['hira', 'Hiragana', 'あ'], ['kata', 'Katakana', 'ア'], ['kanji', 'Kanji', '字']];
+    view().innerHTML = `<header class="page-head"><h1>Writing practice</h1>
+        <p class="muted">Write each character from memory, stroke by stroke. Stroke order and direction are checked. Writing things out is one of the best ways to remember them. This is extra practice and doesn't change your review schedule.</p></header>
+      <div class="card">
+        <div class="seg">${tabs.map(t => `<a class="seg-btn ${t[0] === sc ? 'on' : ''}" href="#/write/${t[0]}"><span class="jp">${t[2]}</span> ${t[1]}</a>`).join('')}</div>
+        <div class="row-between"><h3>Choose what to practice</h3>
+          <div class="mini-actions"><button class="btn small ghost" data-wsel="learned">Learned</button><button class="btn small ghost" data-wsel="all">All</button><button class="btn small ghost" data-wsel="none">None</button></div></div>
+        <div class="set-grid">${sets.map(x => `<button class="set-chip ${sel.has(x.id) ? 'on' : ''}" data-set="${x.id}" aria-pressed="${sel.has(x.id)}">
+          <span class="jp set-sample">${esc(x.sample)}</span><span class="set-name">${esc(x.name)}${x.learned ? ' <span class="set-learned" title="Learned">✓</span>' : ''}</span></button>`).join('')}</div>
+        <div class="write-opts">
+          <div class="opt"><span class="muted small">How many</span><div class="seg small">${[10, 20, 40, 0].map(n => `<button class="seg-btn ${W.count === n ? 'on' : ''}" data-count="${n}">${n || 'All'}</button>`).join('')}</div></div>
+          <label class="switch"><input type="checkbox" id="w-trace" ${W.trace ? 'checked' : ''}> Tracing mode: show the character faintly (easier)</label>
+        </div>
+        <div class="footer-actions"><button class="btn primary" id="w-start"></button></div>
+      </div>`;
+    const upd = () => {
+      const n = pool().length, b = $('#w-start');
+      b.disabled = !n;
+      b.textContent = n ? `Start writing (${W.count && W.count < n ? W.count : n} of ${n} characters) →` : 'Pick at least one set';
+    };
+    const saveSel = () => { W.sel[sc] = [...sel]; Store.save(); $$('.set-chip').forEach(c => { const on = sel.has(c.dataset.set); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); }); upd(); };
+    $$('.set-chip').forEach(c => c.onclick = () => { sel.has(c.dataset.set) ? sel.delete(c.dataset.set) : sel.add(c.dataset.set); saveSel(); });
+    $$('[data-wsel]').forEach(b => b.onclick = () => {
+      sel.clear();
+      sets.forEach(x => { if (b.dataset.wsel === 'all' || (b.dataset.wsel === 'learned' && x.learned)) sel.add(x.id); });
+      saveSel();
+    });
+    $$('[data-count]').forEach(b => b.onclick = () => { W.count = +b.dataset.count; Store.save(); $$('[data-count]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
+    $('#w-trace').onchange = e => { W.trace = e.target.checked; Store.save(); };
+    upd();
+    $('#w-start').onclick = () => {
+      const items = shuffle(pool()), list = W.count ? items.slice(0, W.count) : items;
+      const qs = list.map(it => Object.assign(sc === 'kanji' ? kanjiDrawQ(it) : kanaDrawQ(it, sc), { trace: W.trace }));
+      runQuiz(view(), qs, { requeue: true, quitHref: '#/write', onDone: r => {
+        view().innerHTML = resultHtml(r, 0, `<div class="footer-actions"><a class="btn ghost" href="#/write" id="w-change">Change set</a><button class="btn primary" id="w-again">Again →</button></div>`)
+          .replace('Almost there — try again!', 'Practice done! おつかれさま').replace('よくできました！ Well done!', 'よくできました！ Great writing!').replace(/ · 0% needed to pass/, ' on the first try');
+        $('#w-again').onclick = () => { route(); setTimeout(() => $('#w-start') && $('#w-start').click(), 0); };
+        $('#w-change').onclick = e => { e.preventDefault(); route(); };
+      } });
+    };
   }
   function srsOverviewHtml() {
     const all = Object.entries(Store.d.srs).filter(([id]) => ITEMS[id]);
